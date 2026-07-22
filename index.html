@@ -1,0 +1,1344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Office Hunt — Atradius</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --green:#2C7BB6;
+    --green-2:#4FA3DB;
+    --green-deep:#1B4F73;
+    --yellow:#FF9142;
+    --yellow-2:#FFAA66;
+    --yellow-deep:#E67324;
+    --ink:#F3F6F2;
+    --dim:#9FADB8;
+    --panel:rgba(14,20,26,.93);
+    --panel-strong:rgba(20,29,37,.97);
+    --line:rgba(255,255,255,.10);
+    --gold:#FFC72C;
+    --silver:#C9CFD6;
+    --bronze:#D08A5C;
+    --mono: ui-monospace, "SF Mono", Consolas, "Roboto Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    font-family:var(--sans);
+    color:var(--ink);
+    background:radial-gradient(circle at 50% 38%, #101820 0%, #0A0E14 55%, #05070A 100%);
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  #stars{position:fixed;inset:0;z-index:0;}
+  #globeHost{position:fixed;inset:0;z-index:1;}
+  #globeHost canvas{display:block;width:100%;height:100%;cursor:grab;}
+  #globeHost.grabbing canvas{cursor:grabbing;}
+
+  /* ---------- TOP BAR ---------- */
+  .topbar{
+    position:fixed;top:16px;left:16px;right:16px;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:10px 14px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:16px;
+    z-index:1000;
+    box-shadow:0 10px 30px rgba(0,0,0,.45);
+  }
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:16px;letter-spacing:-.01em;}
+  .brand .mark{
+    width:28px;height:28px;border-radius:8px;
+    background:linear-gradient(135deg,var(--green-2),var(--green-deep));
+    display:flex;align-items:center;justify-content:center;
+    font-size:14px;font-weight:900;color:#fff;
+    box-shadow:0 0 14px rgba(63,174,94,.55);
+  }
+  .brand .tag{
+    font-size:10px;font-weight:800;color:var(--yellow);
+    text-transform:uppercase;letter-spacing:.09em;
+    border-left:1px solid var(--line);
+    padding-left:9px;margin-left:2px;
+  }
+  .header-right{display:flex;align-items:center;gap:8px;}
+  .stat-pill{
+    font-family:var(--mono);font-size:12px;
+    background:var(--panel-strong);border:1px solid var(--line);
+    padding:6px 11px;border-radius:99px;display:flex;align-items:center;gap:6px;color:var(--ink);
+  }
+  .stat-pill b{color:var(--yellow);}
+  .btn{
+    font-family:var(--sans);font-size:12.5px;font-weight:700;
+    padding:8px 14px;border-radius:10px;border:1px solid transparent;
+    cursor:pointer;transition:transform .08s ease, background .15s ease, opacity .15s ease;
+  }
+  .btn:active{transform:scale(.96);}
+  .btn-primary{background:var(--green-2);color:#06180C;box-shadow:0 4px 16px rgba(63,174,94,.4);}
+  .btn-primary:hover{background:var(--green);color:#fff;}
+  .btn-yellow{background:var(--yellow);color:#241900;box-shadow:0 4px 16px rgba(255,199,44,.35);}
+  .btn-yellow:hover{background:var(--yellow-2);}
+  .btn-ghost{background:var(--panel-strong);color:var(--ink);border-color:var(--line);}
+  .btn-ghost:hover{background:rgba(255,255,255,.10);}
+  .btn-danger{background:transparent;color:#ff9d8f;border-color:rgba(255,157,143,.35);}
+  .btn-danger:hover{background:rgba(226,90,60,.14);}
+  .user-chip{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;}
+  .avatar{
+    width:26px;height:26px;border-radius:50%;
+    background:linear-gradient(135deg,var(--yellow),var(--yellow-deep));
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;color:#241900;
+  }
+
+  /* ---------- LEFT PANEL ---------- */
+  .panel{
+    position:fixed;top:78px;left:16px;width:300px;max-height:calc(100vh - 160px);
+    background:var(--panel);border:1px solid var(--line);
+    border-radius:16px;z-index:900;
+    display:flex;flex-direction:column;overflow:hidden;
+    box-shadow:0 10px 30px rgba(0,0,0,.45);
+  }
+  .tabs{display:flex;border-bottom:1px solid var(--line);flex-shrink:0;}
+  .tab{
+    flex:1;text-align:center;padding:12px 8px;font-size:11px;font-weight:800;
+    letter-spacing:.05em;text-transform:uppercase;color:var(--dim);cursor:pointer;
+    border-bottom:2px solid transparent;
+  }
+  .tab.active{color:#fff;border-bottom-color:var(--yellow);}
+  .tab-panel{display:none;flex:1;overflow-y:auto;padding:12px;}
+  .tab-panel.active{display:flex;flex-direction:column;gap:8px;}
+
+  .search-box{
+    width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:10px;
+    font-size:12.5px;font-family:var(--sans);outline:none;
+    background:rgba(255,255,255,.05);color:var(--ink);
+  }
+  .search-box::placeholder{color:var(--dim);}
+  .search-box:focus{border-color:var(--green-2);}
+
+  .office-row{
+    display:flex;align-items:center;gap:10px;padding:8px 9px;border-radius:10px;cursor:pointer;
+    border:1px solid transparent;
+  }
+  .office-row:hover{background:rgba(255,255,255,.06);border-color:var(--line);}
+  .office-flag{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.25);flex-shrink:0;}
+  .office-flag.visited{background:var(--green-2);box-shadow:0 0 8px rgba(63,174,94,.9);}
+  .office-name{font-size:12.5px;font-weight:700;color:var(--ink);}
+  .office-country{font-size:10.5px;color:var(--dim);}
+  .office-row-text{display:flex;flex-direction:column;gap:1px;}
+
+  .lb-row{display:flex;align-items:center;gap:10px;padding:8px 8px;border-radius:10px;}
+  .lb-row.me{background:rgba(255,199,44,.10);border:1px solid rgba(255,199,44,.35);}
+  .lb-rank{width:20px;text-align:center;font-family:var(--mono);font-weight:800;font-size:11.5px;color:var(--dim);}
+  .lb-rank.r1{color:var(--gold);}
+  .lb-rank.r2{color:var(--silver);}
+  .lb-rank.r3{color:var(--bronze);}
+  .lb-name{flex:1;font-size:12.5px;font-weight:700;color:var(--ink);}
+  .lb-count{font-family:var(--mono);font-weight:800;font-size:12.5px;color:var(--green-2);}
+  .empty-note{color:var(--dim);font-size:12px;line-height:1.5;padding:4px 2px;}
+
+  .progress-wrap{padding:2px 2px 8px;}
+  .progress-track{height:5px;background:rgba(255,255,255,.1);border-radius:99px;overflow:hidden;margin-top:6px;}
+  .progress-fill{height:100%;background:linear-gradient(90deg,var(--green),var(--yellow));border-radius:99px;transition:width .3s ease;}
+  .progress-label{display:flex;justify-content:space-between;font-size:10.5px;color:var(--dim);}
+
+  /* ---------- MAP CONTROLS ---------- */
+  .map-controls{position:fixed;right:16px;bottom:16px;z-index:900;display:flex;flex-direction:column;gap:6px;}
+  .map-btn{
+    width:38px;height:38px;border-radius:12px;
+    background:var(--panel);border:1px solid var(--line);
+    color:#fff;font-size:16px;font-weight:700;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 6px 18px rgba(0,0,0,.4);
+  }
+  .map-btn:hover{background:var(--panel-strong);}
+
+  /* ---------- DRAWER ---------- */
+  .drawer{
+    position:fixed;top:78px;right:16px;width:300px;max-height:calc(100vh - 110px);
+    background:var(--panel);border:1px solid var(--line);
+    border-radius:16px;z-index:950;padding:18px;
+    box-shadow:0 10px 30px rgba(0,0,0,.5);
+    transform:translateX(120%);opacity:0;transition:all .25s ease;
+    overflow-y:auto;
+  }
+  .drawer.open{transform:translateX(0);opacity:1;}
+  .drawer .dclose{position:absolute;top:12px;right:14px;background:none;border:none;color:var(--dim);font-size:16px;cursor:pointer;}
+  .drawer h3{margin:0 0 2px;font-size:17px;color:#fff;}
+  .drawer .d-country{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px;}
+  .status-chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;padding:4px 10px;border-radius:99px;margin-bottom:10px;}
+  .status-chip.done{background:rgba(63,174,94,.18);color:var(--green-2);}
+  .status-chip.todo{background:rgba(255,255,255,.08);color:var(--dim);}
+  .drawer img{width:100%;border-radius:10px;margin-top:8px;display:block;}
+  .drawer .d-hint{font-size:11.5px;color:var(--dim);margin-top:8px;line-height:1.5;}
+  .drawer .btn{width:100%;margin-top:10px;padding:10px;font-size:12.5px;}
+
+  /* others-at-this-office strip */
+  .others-title{
+    display:flex;align-items:center;justify-content:space-between;
+    font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
+    color:var(--dim);margin:18px 0 8px;padding-top:14px;border-top:1px solid var(--line);
+  }
+  .others-title b{color:var(--yellow);font-size:12px;}
+  .others-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;}
+  .other-item{cursor:pointer;position:relative;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.04);aspect-ratio:1;}
+  .other-item img{width:100%;height:100%;object-fit:cover;display:block;}
+  .other-item .other-name{
+    position:absolute;left:0;right:0;bottom:0;
+    background:linear-gradient(to top, rgba(0,0,0,.85), transparent);
+    color:#fff;font-size:10px;font-weight:700;padding:8px 5px 4px;text-align:center;
+    text-overflow:ellipsis;overflow:hidden;white-space:nowrap;
+  }
+
+  /* user profile modal — larger than auth modals */
+  .profile-modal{width:520px;max-width:calc(100vw - 32px);max-height:80vh;display:flex;flex-direction:column;padding:0;overflow:hidden;}
+  .profile-head{
+    padding:22px 24px 18px;border-bottom:1px solid var(--line);
+    display:flex;align-items:center;gap:14px;
+  }
+  .profile-head .avatar{width:44px;height:44px;font-size:15px;flex-shrink:0;}
+  .profile-head h2{margin:0;font-size:18px;}
+  .profile-head p{margin:2px 0 0;font-size:12.5px;color:var(--dim);}
+  .profile-body{padding:16px 20px 20px;overflow-y:auto;flex:1;}
+  .profile-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;}
+  .profile-card{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;overflow:hidden;}
+  .profile-card img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#0a0e14;}
+  .profile-card .pc-meta{padding:7px 9px 8px;}
+  .profile-card .pc-city{font-size:12px;font-weight:700;color:#fff;line-height:1.2;}
+  .profile-card .pc-country{font-size:10.5px;color:var(--dim);margin-top:1px;}
+  .profile-empty{padding:22px 8px;text-align:center;color:var(--dim);font-size:13px;}
+  .lb-row{cursor:pointer;}
+  .lb-row:hover{background:rgba(255,255,255,.05);}
+  .lb-row.me:hover{background:rgba(255,199,44,.16);}
+
+  /* zoomed-photo lightbox */
+  .lightbox{
+    position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:5000;
+    display:none;align-items:center;justify-content:center;padding:40px;cursor:zoom-out;
+  }
+  .lightbox.show{display:flex;}
+  .lightbox img{max-width:100%;max-height:100%;border-radius:8px;box-shadow:0 20px 60px rgba(0,0,0,.6);}
+
+  /* ---------- MODAL ---------- */
+  .modal-overlay{position:fixed;inset:0;background:rgba(3,6,4,.65);display:none;align-items:center;justify-content:center;z-index:3000;}
+  .modal-overlay.show{display:flex;}
+  .modal{
+    background:var(--panel-strong);border:1px solid var(--line);
+    border-radius:18px;width:340px;padding:26px;position:relative;
+    box-shadow:0 20px 60px rgba(0,0,0,.55);
+  }
+  .modal h2{margin:0 0 4px;font-size:18px;color:#fff;}
+  .modal p.sub{margin:0 0 16px;font-size:12.5px;color:var(--dim);}
+  .field{margin-bottom:12px;}
+  .field label{display:block;font-size:11px;font-weight:800;color:var(--dim);text-transform:uppercase;letter-spacing:.04em;margin-bottom:5px;}
+  .field input{
+    width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;
+    font-size:13.5px;outline:none;background:rgba(255,255,255,.05);color:#fff;
+  }
+  .field input:focus{border-color:var(--green-2);}
+  .modal-actions{display:flex;gap:8px;margin-top:16px;}
+  .modal-actions .btn{flex:1;}
+  .modal-switch{text-align:center;font-size:12px;color:var(--dim);margin-top:14px;}
+  .modal-switch a{color:var(--yellow);font-weight:700;cursor:pointer;text-decoration:none;}
+  .modal-error{background:rgba(226,90,60,.16);color:#ffb3a3;font-size:12px;padding:8px 10px;border-radius:8px;margin-bottom:10px;display:none;}
+  .modal-error.show{display:block;}
+  .close-x{position:absolute;top:14px;right:16px;cursor:pointer;color:var(--dim);font-size:18px;background:none;border:none;}
+
+  .toast{
+    position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);
+    background:var(--panel-strong);color:#fff;padding:10px 18px;border-radius:99px;
+    font-size:13px;font-weight:700;z-index:4000;box-shadow:0 8px 24px rgba(0,0,0,.5);
+    border:1px solid var(--line);
+    opacity:0;pointer-events:none;transition:all .25s ease;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+  .menu-toggle{display:none;}
+  @media (max-width:820px){
+    .panel{top:auto;bottom:16px;left:16px;right:16px;width:auto;max-height:44vh;transform:translateY(calc(100% + 20px));transition:transform .25s ease;}
+    .panel.open{transform:translateY(0);}
+    .drawer{left:16px;right:16px;width:auto;top:auto;bottom:16px;max-height:60vh;}
+    .menu-toggle{display:inline-flex;}
+    .map-controls{bottom:auto;top:78px;}
+  }
+  ::-webkit-scrollbar{width:7px;}
+  ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:99px;}
+</style>
+</head>
+<body>
+
+<canvas id="stars"></canvas>
+<div id="globeHost"></div>
+
+<header class="topbar">
+  <div style="display:flex;align-items:center;gap:10px;">
+    <button class="btn btn-ghost menu-toggle" id="menuToggle" style="padding:7px 11px;">☰</button>
+    <div class="brand"><div class="mark">a</div>atradius<span class="tag">Office Hunt</span></div>
+  </div>
+  <div class="header-right" id="headerRight"></div>
+</header>
+
+<div class="panel" id="sidebar">
+  <div class="tabs">
+    <div class="tab active" data-tab="offices">Offices</div>
+    <div class="tab" data-tab="leaderboard">Ranking</div>
+  </div>
+  <div class="tab-panel active" id="panel-offices">
+    <div class="progress-wrap" id="progressWrap"></div>
+    <input class="search-box" id="officeSearch" placeholder="Search a city or country…" />
+    <div id="officeList" style="display:flex;flex-direction:column;gap:2px;overflow-y:auto;"></div>
+  </div>
+  <div class="tab-panel" id="panel-leaderboard">
+    <div class="empty-note">Everyone who's collected at least one office, ranked by total visited.</div>
+    <div id="leaderboardList" style="display:flex;flex-direction:column;gap:2px;overflow-y:auto;"></div>
+  </div>
+</div>
+
+<div class="map-controls">
+  <button class="map-btn" id="zoomIn">+</button>
+  <button class="map-btn" id="zoomOut">–</button>
+  <button class="map-btn" id="zoomReset" style="font-size:12px;">⤢</button>
+</div>
+
+<div class="drawer" id="drawer">
+  <button class="dclose" id="drawerClose">✕</button>
+  <div id="drawerBody"></div>
+</div>
+
+<div class="modal-overlay" id="authOverlay">
+  <div class="modal">
+    <button class="close-x" id="authClose">✕</button>
+    <div id="authModalBody"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="deleteOverlay">
+  <div class="modal">
+    <button class="close-x" id="deleteClose">✕</button>
+    <h2>Delete account</h2>
+    <p class="sub">This permanently removes your account, your visited offices, and your uploaded photos. This can't be undone.</p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="deleteCancel">Cancel</button>
+      <button class="btn btn-danger" style="background:#C6432E;color:#fff;border-color:transparent;" id="deleteConfirm">Delete it</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="profileOverlay">
+  <div class="modal profile-modal">
+    <button class="close-x" id="profileClose">✕</button>
+    <div id="profileBody"></div>
+  </div>
+</div>
+
+<div class="lightbox" id="lightbox"><img id="lightboxImg" alt=""/></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   DATA — representative Atradius office locations worldwide
+   ============================================================ */
+const OFFICES = [
+  // Australia
+  {id:'au-brisbane',name:'Brisbane',country:'Australia',lat:-27.4698,lng:153.0251},
+  {id:'au-melbourne',name:'Melbourne',country:'Australia',lat:-37.8136,lng:144.9631},
+  {id:'au-perth',name:'Perth',country:'Australia',lat:-31.9505,lng:115.8605},
+  {id:'au-sydney',name:'Sydney',country:'Australia',lat:-33.8688,lng:151.2093},
+  // Austria
+  {id:'at-salzburg',name:'Salzburg',country:'Austria',lat:47.8095,lng:13.0550},
+  {id:'at-vienna',name:'Vienna',country:'Austria',lat:48.2082,lng:16.3738},
+  // Belgium
+  {id:'be-antwerp',name:'Antwerp',country:'Belgium',lat:51.2194,lng:4.4025},
+  {id:'be-namur',name:'Namur',country:'Belgium',lat:50.4674,lng:4.8720},
+  // Bosnia & Herzegovina
+  {id:'ba-sarajevo',name:'Sarajevo',country:'Bosnia & Herzegovina',lat:43.8563,lng:18.4131},
+  // Brazil
+  {id:'br-saopaulo',name:'São Paulo',country:'Brazil',lat:-23.5505,lng:-46.6333},
+  // Bulgaria
+  {id:'bg-sofia',name:'Sofia',country:'Bulgaria',lat:42.6977,lng:23.3219},
+  // Canada
+  {id:'ca-mississauga',name:'Mississauga',country:'Canada',lat:43.5890,lng:-79.6441},
+  {id:'ca-montreal',name:'Montreal',country:'Canada',lat:45.5017,lng:-73.5673},
+  {id:'ca-saintlaurent',name:'Saint-Laurent',country:'Canada',lat:45.5158,lng:-73.6810},
+  // China
+  {id:'cn-shanghai',name:'Shanghai',country:'China',lat:31.2304,lng:121.4737},
+  // Croatia
+  {id:'hr-zagreb',name:'Zagreb',country:'Croatia',lat:45.8150,lng:15.9819},
+  // Czech Republic
+  {id:'cz-prague',name:'Prague',country:'Czech Republic',lat:50.0755,lng:14.4378},
+  // Denmark
+  {id:'dk-aarhus',name:'Aarhus',country:'Denmark',lat:56.1629,lng:10.2039},
+  {id:'dk-copenhagen',name:'Copenhagen',country:'Denmark',lat:55.6761,lng:12.5683},
+  // Finland
+  {id:'fi-helsinki',name:'Helsinki',country:'Finland',lat:60.1699,lng:24.9384},
+  // France
+  {id:'fr-aix',name:'Aix-en-Provence / Marseille',country:'France',lat:43.5297,lng:5.4474},
+  {id:'fr-bordeaux',name:'Bordeaux',country:'France',lat:44.8378,lng:-0.5792},
+  {id:'fr-compiegne',name:'Compiègne',country:'France',lat:49.4179,lng:2.8260},
+  {id:'fr-levallois',name:'Levallois-Perret',country:'France',lat:48.8956,lng:2.2894},
+  {id:'fr-lille',name:'Lille',country:'France',lat:50.6292,lng:3.0573},
+  {id:'fr-lyon',name:'Lyon',country:'France',lat:45.7640,lng:4.8357},
+  {id:'fr-rennes',name:'Rennes',country:'France',lat:48.1173,lng:-1.6778},
+  // Germany
+  {id:'de-berlin',name:'Berlin',country:'Germany',lat:52.5200,lng:13.4050},
+  {id:'de-bielefeld',name:'Bielefeld',country:'Germany',lat:52.0302,lng:8.5325},
+  {id:'de-bremen',name:'Bremen',country:'Germany',lat:53.0793,lng:8.8017},
+  {id:'de-cologne',name:'Cologne (DE HQ)',country:'Germany',lat:50.9375,lng:6.9603},
+  {id:'de-dortmund',name:'Dortmund',country:'Germany',lat:51.5136,lng:7.4653},
+  {id:'de-frankfurt',name:'Frankfurt',country:'Germany',lat:50.1109,lng:8.6821},
+  {id:'de-freiburg',name:'Freiburg',country:'Germany',lat:47.9990,lng:7.8421},
+  {id:'de-hamburg',name:'Hamburg',country:'Germany',lat:53.5511,lng:9.9937},
+  {id:'de-hannover',name:'Hannover',country:'Germany',lat:52.3759,lng:9.7320},
+  {id:'de-munich',name:'München',country:'Germany',lat:48.1351,lng:11.5820},
+  {id:'de-nurnberg',name:'Nürnberg',country:'Germany',lat:49.4521,lng:11.0767},
+  {id:'de-stuttgart',name:'Stuttgart',country:'Germany',lat:48.7758,lng:9.1829},
+  // Greece
+  {id:'gr-athens',name:'Athens',country:'Greece',lat:37.9838,lng:23.7275},
+  // Hong Kong SAR
+  {id:'hk-wanchai',name:'Wan Chai',country:'Hong Kong SAR',lat:22.2783,lng:114.1747},
+  // Hungary
+  {id:'hu-budapest',name:'Budapest',country:'Hungary',lat:47.4979,lng:19.0402},
+  // India
+  {id:'in-mumbai',name:'Mumbai',country:'India',lat:19.0760,lng:72.8777},
+  // Indonesia
+  {id:'id-jakarta',name:'Jakarta',country:'Indonesia',lat:-6.2088,lng:106.8456},
+  {id:'id-surabaya',name:'Surabaya',country:'Indonesia',lat:-7.2575,lng:112.7521},
+  // Ireland
+  {id:'ie-dublin',name:'Dublin',country:'Ireland',lat:53.3498,lng:-6.2603},
+  // Italy
+  {id:'it-milan',name:'Milan',country:'Italy',lat:45.4642,lng:9.1900},
+  {id:'it-rome',name:'Rome',country:'Italy',lat:41.9028,lng:12.4964},
+  // Japan
+  {id:'jp-tokyo',name:'Tokyo',country:'Japan',lat:35.6762,lng:139.6503},
+  // Lithuania
+  {id:'lt-vilnius',name:'Vilnius',country:'Lithuania',lat:54.6872,lng:25.2797},
+  // Luxembourg
+  {id:'lu-luxembourg',name:'Luxembourg City',country:'Luxembourg',lat:49.6116,lng:6.1319},
+  // Mexico
+  {id:'mx-mexicocity',name:'Mexico City',country:'Mexico',lat:19.4326,lng:-99.1332},
+  // Netherlands
+  {id:'nl-amsterdam',name:'Amsterdam (Global HQ)',country:'Netherlands',lat:52.3376,lng:4.8721},
+  {id:'nl-ommen',name:'Ommen',country:'Netherlands',lat:52.5183,lng:6.4174},
+  // New Zealand
+  {id:'nz-auckland',name:'Auckland',country:'New Zealand',lat:-36.8485,lng:174.7633},
+  // North Macedonia
+  {id:'mk-skopje',name:'Skopje',country:'North Macedonia',lat:41.9973,lng:21.4280},
+  // Norway
+  {id:'no-oslo',name:'Oslo',country:'Norway',lat:59.9139,lng:10.7522},
+  // Poland
+  {id:'pl-poznan',name:'Poznań',country:'Poland',lat:52.4064,lng:16.9252},
+  {id:'pl-warsaw',name:'Warsaw',country:'Poland',lat:52.2297,lng:21.0122},
+  // Portugal
+  {id:'pt-lisbon',name:'Lisbon',country:'Portugal',lat:38.7223,lng:-9.1393},
+  {id:'pt-porto',name:'Porto',country:'Portugal',lat:41.1579,lng:-8.6291},
+  // Romania
+  {id:'ro-bucharest',name:'Bucharest',country:'Romania',lat:44.4268,lng:26.1025},
+  // Serbia
+  {id:'rs-belgrade',name:'Belgrade',country:'Serbia',lat:44.7866,lng:20.4489},
+  // Singapore
+  {id:'sg-singapore',name:'Singapore',country:'Singapore',lat:1.3521,lng:103.8198},
+  // Slovakia
+  {id:'sk-bratislava',name:'Bratislava',country:'Slovakia',lat:48.1486,lng:17.1077},
+  // Slovenia
+  {id:'si-ljubljana',name:'Ljubljana',country:'Slovenia',lat:46.0569,lng:14.5058},
+  // South Korea
+  {id:'kr-seoul',name:'Seoul',country:'South Korea',lat:37.5665,lng:126.9780},
+  // Spain — Crédito y Caución network
+  {id:'es-alcala',name:'Alcalá de Henares',country:'Spain',lat:40.4818,lng:-3.3646},
+  {id:'es-alicante',name:'Alicante',country:'Spain',lat:38.3452,lng:-0.4810},
+  {id:'es-barcelona',name:'Barcelona',country:'Spain',lat:41.3851,lng:2.1734},
+  {id:'es-bilbao',name:'Bilbao',country:'Spain',lat:43.2630,lng:-2.9350},
+  {id:'es-castellon',name:'Castellón',country:'Spain',lat:39.9864,lng:-0.0513},
+  {id:'es-girona',name:'Girona',country:'Spain',lat:41.9794,lng:2.8214},
+  {id:'es-lacoruna',name:'A Coruña',country:'Spain',lat:43.3623,lng:-8.4115},
+  {id:'es-laspalmas',name:'Las Palmas',country:'Spain',lat:28.1235,lng:-15.4363},
+  {id:'es-madrid',name:'Madrid',country:'Spain',lat:40.4168,lng:-3.7038},
+  {id:'es-malaga',name:'Málaga',country:'Spain',lat:36.7213,lng:-4.4213},
+  {id:'es-murcia',name:'Murcia',country:'Spain',lat:37.9922,lng:-1.1307},
+  {id:'es-oviedo',name:'Oviedo',country:'Spain',lat:43.3603,lng:-5.8448},
+  {id:'es-pamplona',name:'Pamplona',country:'Spain',lat:42.8125,lng:-1.6458},
+  {id:'es-seville',name:'Seville',country:'Spain',lat:37.3891,lng:-5.9845},
+  {id:'es-tarragona',name:'Tarragona',country:'Spain',lat:41.1189,lng:1.2445},
+  {id:'es-terrassa',name:'Terrassa',country:'Spain',lat:41.5637,lng:2.0088},
+  {id:'es-valencia',name:'Valencia',country:'Spain',lat:39.4699,lng:-0.3763},
+  {id:'es-valladolid',name:'Valladolid',country:'Spain',lat:41.6523,lng:-4.7245},
+  {id:'es-zaragoza',name:'Zaragoza',country:'Spain',lat:41.6488,lng:-0.8891},
+  // Sweden
+  {id:'se-stockholm',name:'Stockholm',country:'Sweden',lat:59.3293,lng:18.0686},
+  // Switzerland
+  {id:'ch-zurich',name:'Zurich',country:'Switzerland',lat:47.3769,lng:8.5417},
+  // Taiwan
+  {id:'tw-taipei',name:'Taipei',country:'Taiwan',lat:25.0330,lng:121.5654},
+  // Thailand
+  {id:'th-bangkok',name:'Bangkok',country:'Thailand',lat:13.7563,lng:100.5018},
+  // Türkiye
+  {id:'tr-istanbul',name:'Istanbul',country:'Türkiye',lat:41.0082,lng:28.9784},
+  // United Arab Emirates
+  {id:'ae-dubai',name:'Dubai',country:'United Arab Emirates',lat:25.2048,lng:55.2708},
+  // United Kingdom
+  {id:'gb-belfast',name:'Belfast',country:'United Kingdom',lat:54.5989,lng:-5.9298},
+  {id:'gb-birmingham',name:'Birmingham',country:'United Kingdom',lat:52.4750,lng:-1.9269},
+  {id:'gb-cardiff',name:'Cardiff (UK HQ)',country:'United Kingdom',lat:51.4634,lng:-3.1651},
+  {id:'gb-london',name:'London',country:'United Kingdom',lat:51.5119,lng:-0.0839},
+  {id:'gb-manchester',name:'Manchester',country:'United Kingdom',lat:53.4808,lng:-2.2426},
+  // United States
+  {id:'us-baltimore',name:'Baltimore (Hunt Valley)',country:'United States',lat:39.4954,lng:-76.6579},
+  {id:'us-dallas',name:'Dallas',country:'United States',lat:32.7767,lng:-96.7970},
+  {id:'us-downersgrove',name:'Downers Grove',country:'United States',lat:41.8089,lng:-88.0112},
+  {id:'us-houston',name:'Houston',country:'United States',lat:29.7604,lng:-95.3698},
+  {id:'us-irvine',name:'Irvine',country:'United States',lat:33.6846,lng:-117.8265},
+  {id:'us-morristown',name:'Morristown',country:'United States',lat:40.7969,lng:-74.4816},
+  {id:'us-newyork',name:'New York City',country:'United States',lat:40.7128,lng:-74.0060},
+  {id:'us-saltlakecity',name:'Salt Lake City',country:'United States',lat:40.7608,lng:-111.8910},
+  // Vietnam
+  {id:'vn-hanoi',name:'Hanoi',country:'Vietnam',lat:21.0285,lng:105.8542},
+  {id:'vn-hochiminh',name:'Ho Chi Minh City',country:'Vietnam',lat:10.8231,lng:106.6297},
+];
+
+/* ============================================================
+   SIMPLIFIED CONTINENT OUTLINES (lon,lat), low-poly but shaped
+   ============================================================ */
+const LANDMASSES_NAMED = [
+  {name:'eurasia', poly:[[-9,43],[-9,36],[-1,37],[9,38],[15,40],[19,40],[23,36],[27,37],[33,31],[35,33],[34,27],
+   [36,34],[43,13],[48,12],[52,15],[57,20],[61,25],[68,25],[73,20],[80,13],[87,22],[92,22],
+   [97,15],[104,10],[109,15],[113,23],[118,25],[122,30],[124,32],[130,35],[135,35],[140,42],
+   [145,50],[160,60],[170,65],[180,70],[170,72],[150,72],[130,74],[110,76],[90,77],[70,73],
+   [55,68],[45,66],[35,66],[25,70],[15,65],[5,58],[-5,50],[-9,43]]},
+  {name:'arabia', poly:[[37,31],[48,30],[56,26],[59,23],[58,16],[53,13],[48,13],[44,17],[40,19],[35,28],[37,31]]},
+  {name:'india', poly:[[68,24],[72,21],[73,16],[76,11],[80,9],[80,13],[85,20],[88,22],[92,25],[88,27],[80,28],[74,28],[68,24]]},
+  {name:'seasia', poly:[[98,20],[105,23],[107,20],[109,12],[105,7],[100,3],[98,7],[97,15],[98,20]]},
+  {name:'maritime', poly:[[95,5],[103,-3],[105,-6],[110,-4],[117,7],[112,7],[104,1],[97,3],[95,5]]},
+  {name:'philippines', poly:[[121,18],[122,14],[126,7],[123,9],[121,14],[121,18]]},
+  {name:'japan', poly:[[130,31],[132,34],[136,35],[140,36],[141,40],[145,43],[142,45],[139,42],[135,37],[131,34],[130,31]]},
+  {name:'uk', poly:[[-8,51],[-5,50],[-2,51],[1,52],[-1,55],[-3,58],[-6,58],[-8,55],[-10,52],[-8,51]]},
+  {name:'iceland', poly:[[-24,64],[-16,66],[-14,65],[-22,63],[-24,64]]},
+  {name:'greenland', poly:[[-45,60],[-25,70],[-25,82],[-50,83],[-70,75],[-58,65],[-45,60]]},
+  {name:'africa', poly:[[-17,15],[-17,21],[-9,32],[-1,35],[10,37],[25,32],[35,31],[43,12],[51,12],[45,-2],[40,-15],
+   [35,-25],[26,-33],[18,-34],[13,-13],[12,-6],[9,-1],[9,4],[-10,6],[-17,15]]},
+  {name:'madagascar', poly:[[43,-12],[50,-15],[47,-25],[44,-22],[43,-12]]},
+  {name:'namerica', poly:[[-165,65],[-155,71],[-140,70],[-125,70],[-95,68],[-80,68],[-65,60],[-60,50],[-65,45],[-70,41],
+   [-75,35],[-80,26],[-82,24],[-97,26],[-97,18],[-105,20],[-110,23],[-115,30],[-124,40],[-124,48],
+   [-130,55],[-140,60],[-155,58],[-165,60],[-165,65]]},
+  {name:'samerica', poly:[[-80,7],[-77,1],[-79,-5],[-81,-15],[-75,-20],[-70,-30],[-71,-40],[-73,-50],[-68,-55],[-65,-53],
+   [-62,-45],[-58,-38],[-56,-34],[-48,-28],[-40,-15],[-35,-8],[-40,-2],[-50,2],[-60,8],[-70,10],
+   [-77,8],[-80,7]]},
+  {name:'australia', poly:[[113,-22],[114,-28],[118,-34],[129,-32],[137,-35],[141,-38],[147,-38],[150,-37],[153,-28],
+   [153,-22],[145,-16],[142,-11],[136,-12],[130,-12],[122,-15],[113,-22]]},
+  {name:'nz', poly:[[173,-41],[175,-37],[178,-38],[177,-45],[173,-41]]},
+];
+
+/* ============================================================
+   THREE.JS GLOBE
+   ============================================================ */
+const RADIUS = 5;
+let scene, camera, renderer, globeGroup, earthMesh, pinGroup;
+let camDist = 13, minDist = 7.5, maxDist = 22;
+const pinMeshes = [];
+
+function latLngToVec3(lat, lon, radius){
+  const phi = (90 - lat) * (Math.PI/180);
+  const theta = (lon + 180) * (Math.PI/180);
+  return new THREE.Vector3(
+    -radius * Math.sin(phi) * Math.cos(theta),
+     radius * Math.cos(phi),
+     radius * Math.sin(phi) * Math.sin(theta)
+  );
+}
+
+function buildEarthTexture(){
+  const W = 2048, H = 1024;
+  const cvs = document.createElement('canvas');
+  cvs.width = W; cvs.height = H;
+  const ctx = cvs.getContext('2d');
+
+  function toPx(lon,lat){ return [ (lon+180)/360*W, (90-lat)/180*H ]; }
+  function yForLat(lat){ return (90-lat)/180*H; }
+
+  // ocean — realistic deep blue, slightly lighter at the equator
+  const ocean = ctx.createLinearGradient(0,0,0,H);
+  ocean.addColorStop(0,   '#123A5E');
+  ocean.addColorStop(0.28,'#1B5A8C');
+  ocean.addColorStop(0.5, '#2374AD');
+  ocean.addColorStop(0.72,'#1B5A8C');
+  ocean.addColorStop(1,   '#0F2E4C');
+  ctx.fillStyle = ocean;
+  ctx.fillRect(0,0,W,H);
+
+  function drawPoly(poly, fillStyle, strokeStyle){
+    ctx.beginPath();
+    poly.forEach((pt,i)=>{
+      const [x,y] = toPx(pt[0], pt[1]);
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    });
+    ctx.closePath();
+    ctx.fillStyle = fillStyle;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = strokeStyle || fillStyle;
+    ctx.stroke();
+  }
+
+  // vertical biome gradient sized to a polygon's own latitude span
+  function drawPolyGradient(poly, stops){
+    let latMin=90, latMax=-90;
+    poly.forEach(p=>{ if(p[1]<latMin) latMin=p[1]; if(p[1]>latMax) latMax=p[1]; });
+    const yTop = yForLat(latMax), yBot = yForLat(latMin);
+    const grad = ctx.createLinearGradient(0,yTop,0,yBot);
+    stops.forEach(s=> grad.addColorStop(s[0], s[1]));
+    drawPoly(poly, grad, '#213B24');
+  }
+
+  const L = {};
+  LANDMASSES_NAMED.forEach(n=>{ L[n.name]=n.poly; });
+
+  // Eurasia: arctic tundra -> boreal forest -> steppe -> temperate green
+  drawPolyGradient(L.eurasia, [
+    [0,'#DCE6E6'],[0.12,'#4C7A5A'],[0.32,'#3F6B45'],[0.55,'#8A9A4E'],
+    [0.72,'#C9AE73'],[1,'#5C8A54']
+  ]);
+  drawPoly(L.arabia, '#C9AE73', '#A98C56');
+  drawPoly(L.india, '#6E9A4C', '#4C7038');
+  drawPoly(L.seasia, '#2F6B3E', '#1F4E2C');
+  drawPoly(L.maritime, '#2F6B3E', '#1F4E2C');
+  drawPoly(L.philippines, '#2F6B3E', '#1F4E2C');
+  drawPoly(L.japan, '#4C7A4E', '#33582F');
+  drawPoly(L.uk, '#4F7A4E', '#33582F');
+  drawPoly(L.iceland, '#8FA79A', '#5C7A6E');
+  drawPoly(L.greenland, '#EAF1F1', '#C7D6D6');
+  drawPolyGradient(L.africa, [
+    [0,'#D9BE7C'],[0.32,'#C9A661'],[0.5,'#3F7A3F'],[0.68,'#2E6B3A'],[1,'#B8935A']
+  ]);
+  drawPoly(L.madagascar, '#6E9A4C', '#4C7038');
+  drawPolyGradient(L.namerica, [
+    [0,'#DCE6E6'],[0.14,'#4C7A5A'],[0.34,'#356B3E'],[0.55,'#6E8A4E'],
+    [0.72,'#C2A263'],[1,'#5C8A54']
+  ]);
+  drawPolyGradient(L.samerica, [
+    [0,'#2E6B3A'],[0.4,'#3F7A3F'],[0.7,'#B8935A'],[0.88,'#8A9A6E'],[1,'#DCE6E6']
+  ]);
+  drawPoly(L.australia, '#B87F4E', '#8C5F38');
+  drawPoly(L.nz, '#4F7A4E', '#33582F');
+
+  // polar ice caps
+  ctx.fillStyle = 'rgba(236,244,246,0.9)';
+  ctx.fillRect(0, 0, W, yForLat(82));
+  ctx.fillStyle = 'rgba(236,244,246,0.55)';
+  ctx.fillRect(0, 0, W, yForLat(70));
+  ctx.fillStyle = '#EEF5F6';
+  ctx.fillRect(0, yForLat(-64), W, H - yForLat(-64));
+
+  const tex = new THREE.CanvasTexture(cvs);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function initGlobe(){
+  const host = document.getElementById('globeHost');
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(42, window.innerWidth/window.innerHeight, 0.1, 1000);
+  camera.position.set(0,0,camDist);
+
+  renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  if('outputEncoding' in renderer) renderer.outputEncoding = THREE.sRGBEncoding;
+  host.appendChild(renderer.domElement);
+
+  globeGroup = new THREE.Group();
+  scene.add(globeGroup);
+
+  const geo = new THREE.SphereGeometry(RADIUS, 96, 96);
+  const mat = new THREE.MeshPhongMaterial({map: buildEarthTexture(), shininess:14, specular:0x334455});
+  earthMesh = new THREE.Mesh(geo, mat);
+  globeGroup.add(earthMesh);
+  loadRealEarthTexture(earthMesh.material);
+
+  // subtle atmosphere glow
+  const glowGeo = new THREE.SphereGeometry(RADIUS*1.04, 48, 48);
+  const glowMat = new THREE.MeshBasicMaterial({color:0x6FC1FF, transparent:true, opacity:0.10, side:THREE.BackSide});
+  globeGroup.add(new THREE.Mesh(glowGeo, glowMat));
+
+  const ambient = new THREE.AmbientLight(0xffffff, 0.55);
+  scene.add(ambient);
+  const sun = new THREE.DirectionalLight(0xfff3d6, 1.15);
+  sun.position.set(6,4,8);
+  scene.add(sun);
+  const fill = new THREE.DirectionalLight(0x3F7BAE, 0.2);
+  fill.position.set(-6,-3,-6);
+  scene.add(fill);
+
+  pinGroup = new THREE.Group();
+  globeGroup.add(pinGroup);
+  buildPins();
+
+  animate();
+}
+
+/* Try real NASA Blue Marble satellite imagery (public domain) from a couple of
+   CDN mirrors; if every source fails (e.g. offline / blocked), the procedural
+   texture already on screen is left in place untouched. */
+function loadRealEarthTexture(material){
+  const sources = [
+    'https://cdn.jsdelivr.net/npm/three-globe@2.31.0/example/img/earth-blue-marble.jpg',
+    'https://unpkg.com/three-globe@2.31.0/example/img/earth-blue-marble.jpg',
+    'https://threejs.org/examples/textures/planets/earth_atmos_2048.jpg'
+  ];
+  const loader = new THREE.TextureLoader();
+  loader.setCrossOrigin('anonymous');
+  let i = 0;
+  (function tryNext(){
+    if(i >= sources.length) return; // keep procedural fallback
+    const url = sources[i++];
+    loader.load(
+      url,
+      (tex)=>{
+        if('encoding' in tex) tex.encoding = THREE.sRGBEncoding;
+        tex.needsUpdate = true;
+        material.map = tex;
+        material.needsUpdate = true;
+      },
+      undefined,
+      ()=>{ tryNext(); }
+    );
+  })();
+}
+
+
+
+function makePinMesh(office){
+  const geo = new THREE.SphereGeometry(0.075, 16, 16);
+  const mat = new THREE.MeshBasicMaterial({color:0xF3F6F2});
+  const mesh = new THREE.Mesh(geo, mat);
+  const pos = latLngToVec3(office.lat, office.lng, RADIUS*1.015);
+  mesh.position.copy(pos);
+  mesh.userData.officeId = office.id;
+  mesh.userData.baseScale = 1;
+  return mesh;
+}
+
+function buildPins(){
+  pinGroup.clear ? pinGroup.clear() : (pinGroup.children.length=0);
+  pinMeshes.length = 0;
+  OFFICES.forEach(o=>{
+    const m = makePinMesh(o);
+    pinGroup.add(m);
+    pinMeshes.push(m);
+  });
+  refreshPins();
+}
+
+function refreshPins(){
+  pinMeshes.forEach(m=>{
+    const visited = isVisited(m.userData.officeId);
+    const selected = m.userData.officeId === activeDrawerOffice;
+    m.material.color.set(visited ? 0xFF7A3D : 0xF3F6F2);
+    m.scale.setScalar(selected ? 1.9 : (visited ? 1.35 : 1));
+  });
+}
+
+let clock = new THREE.Clock();
+let autoRotate = true;
+function animate(){
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+  if(autoRotate && !isDragging){
+    globeGroup.rotation.y += 0.0009;
+  }
+  pinMeshes.forEach(m=>{
+    if(isVisited(m.userData.officeId)){
+      const pulse = 1 + Math.sin(t*3 + m.position.x) * 0.12;
+      const base = (m.userData.officeId === activeDrawerOffice) ? 1.9 : 1.35;
+      m.scale.setScalar(base * pulse);
+    }
+  });
+  camera.position.set(0,0,camDist);
+  renderer.render(scene, camera);
+}
+
+/* ---------- drag rotate + wheel zoom + click ---------- */
+const host = document.getElementById('globeHost');
+let isDragging = false, lastX=0, lastY=0, movedDist=0;
+
+host.addEventListener('pointerdown', (e)=>{
+  isDragging = true; movedDist = 0;
+  lastX = e.clientX; lastY = e.clientY;
+  host.classList.add('grabbing');
+  host.setPointerCapture(e.pointerId);
+});
+host.addEventListener('pointermove', (e)=>{
+  if(!isDragging) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  movedDist += Math.abs(dx) + Math.abs(dy);
+  const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), dx*0.005);
+  const qPitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0), dy*0.005);
+  globeGroup.quaternion.premultiply(qYaw).premultiply(qPitch);
+  lastX = e.clientX; lastY = e.clientY;
+});
+host.addEventListener('pointerup', (e)=>{
+  isDragging = false; host.classList.remove('grabbing');
+  autoRotate = false;
+  if(movedDist < 5){ handlePick(e); }
+});
+host.addEventListener('wheel', (e)=>{
+  e.preventDefault();
+  camDist = Math.min(maxDist, Math.max(minDist, camDist + e.deltaY*0.012));
+}, {passive:false});
+
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+function handlePick(e){
+  const rect = renderer.domElement.getBoundingClientRect();
+  ndc.x = ((e.clientX-rect.left)/rect.width)*2-1;
+  ndc.y = -((e.clientY-rect.top)/rect.height)*2+1;
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(pinMeshes);
+  if(hits.length){
+    openDrawer(hits[0].object.userData.officeId);
+  }
+}
+
+document.getElementById('zoomIn').onclick = ()=>{ camDist = Math.max(minDist, camDist-2); };
+document.getElementById('zoomOut').onclick = ()=>{ camDist = Math.min(maxDist, camDist+2); };
+document.getElementById('zoomReset').onclick = ()=>{ camDist = 13; };
+
+function flyToOffice(id){
+  const o = OFFICES.find(x=>x.id===id);
+  if(!o) return;
+  autoRotate = false;
+  const base = latLngToVec3(o.lat, o.lng, 1).normalize();
+  const target = new THREE.Quaternion().setFromUnitVectors(base, new THREE.Vector3(0,0,1));
+  const start = globeGroup.quaternion.clone();
+  const startDist = camDist, endDist = 9;
+  let tval = 0;
+  const dur = 700;
+  const t0 = performance.now();
+  function step(now){
+    tval = Math.min(1, (now-t0)/dur);
+    const ease = 1 - Math.pow(1-tval, 3);
+    globeGroup.quaternion.copy(start).slerp(target, ease);
+    camDist = startDist + (endDist-startDist)*ease;
+    if(tval<1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+  openDrawer(id);
+}
+
+window.addEventListener('resize', ()=>{
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ---------- starfield backdrop (2D canvas, cheap) ---------- */
+(function starfield(){
+  const cvs = document.getElementById('stars');
+  const ctx = cvs.getContext('2d');
+  function size(){ cvs.width = window.innerWidth; cvs.height = window.innerHeight; }
+  size();
+  const stars = Array.from({length:220}, ()=>({
+    x: Math.random()*window.innerWidth,
+    y: Math.random()*window.innerHeight,
+    r: Math.random()*1.3+0.2,
+    a: Math.random()*0.6+0.2
+  }));
+  function draw(){
+    ctx.clearRect(0,0,cvs.width,cvs.height);
+    stars.forEach(s=>{
+      ctx.beginPath();
+      ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+      ctx.fillStyle = `rgba(255,247,220,${s.a})`;
+      ctx.fill();
+    });
+  }
+  draw();
+  window.addEventListener('resize', ()=>{ size(); draw(); });
+})();
+
+/* ============================================================
+   SUPABASE CONFIG — paste your project's URL + anon key here
+   ============================================================ */
+const SUPABASE_URL = 'https://fzyzbtaesmrigycbnsfk.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_vfZA9QL4Jx74bnBOudQ_0A__dSfpq8t';
+
+let sb = null;
+try {
+  const configured = !SUPABASE_URL.includes('YOUR-PROJECT') && !SUPABASE_ANON_KEY.includes('YOUR-ANON');
+  if(configured && window.supabase && typeof window.supabase.createClient === 'function'){
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  } else if(configured){
+    console.error('Supabase library did not load — check the <script> tag.');
+  }
+} catch(e){
+  console.error('Failed to create Supabase client:', e);
+}
+
+/* ============================================================
+   APP STATE
+   ============================================================ */
+let session = null;      // {username}
+let userData = null;     // {username, visited:{officeId:{photo,date}}}
+let activeDrawerOffice = null;
+
+/* ============================================================
+   DATA LAYER (Supabase)
+   ============================================================ */
+async function dbFindPlayer(username){
+  const { data, error } = await sb.from('players').select('username').eq('username', username).maybeSingle();
+  if(error){ console.error(error); return null; }
+  return data;
+}
+async function dbCreatePlayer(username){
+  const { error } = await sb.from('players').insert({username});
+  return !error;
+}
+async function dbDeletePlayer(username){
+  await sb.from('checkins').delete().eq('username', username);
+  await sb.from('players').delete().eq('username', username);
+}
+async function dbFetchCheckins(username){
+  const { data, error } = await sb.from('checkins').select('office_id, photo_url, created_at').eq('username', username);
+  if(error){ console.error(error); return {}; }
+  const map = {};
+  data.forEach(r=> map[r.office_id] = {photo:r.photo_url, date:new Date(r.created_at).getTime()});
+  return map;
+}
+async function dbUpsertCheckin(username, officeId, photoUrl){
+  const { error } = await sb.from('checkins').upsert(
+    {username, office_id:officeId, photo_url:photoUrl, created_at:new Date().toISOString()},
+    {onConflict:'username,office_id'}
+  );
+  return !error;
+}
+async function dbLeaderboardCounts(){
+  const { data, error } = await sb.from('checkins').select('username');
+  if(error){ console.error(error); return []; }
+  const counts = {};
+  data.forEach(r=> counts[r.username] = (counts[r.username]||0)+1);
+  return Object.entries(counts).map(([username,count])=>({username,count}));
+}
+async function dbFetchOfficeCheckins(officeId){
+  const { data, error } = await sb.from('checkins')
+    .select('username, photo_url, created_at')
+    .eq('office_id', officeId)
+    .order('created_at', {ascending:false});
+  if(error){ console.error(error); return []; }
+  return data;
+}
+async function dbUploadPhoto(username, officeId, blob){
+  const path = `${username}/${officeId}-${Date.now()}.jpg`;
+  const { error } = await sb.storage.from('checkin-photos').upload(path, blob, {contentType:'image/jpeg', upsert:true});
+  if(error){ console.error(error); return null; }
+  const { data } = sb.storage.from('checkin-photos').getPublicUrl(path);
+  return data.publicUrl;
+}
+
+/* ============================================================
+   TOAST
+   ============================================================ */
+let toastTimer;
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove('show'), 2400);
+}
+
+/* ============================================================
+   VISITED HELPERS
+   ============================================================ */
+function isVisited(officeId){ return !!(userData && userData.visited && userData.visited[officeId]); }
+
+/* ============================================================
+   DRAWER
+   ============================================================ */
+function openDrawer(officeId){
+  activeDrawerOffice = officeId;
+  renderDrawer();
+  document.getElementById('drawer').classList.add('open');
+  refreshPins();
+}
+function closeDrawer(){
+  document.getElementById('drawer').classList.remove('open');
+  activeDrawerOffice = null;
+  refreshPins();
+}
+document.getElementById('drawerClose').onclick = closeDrawer;
+
+async function renderDrawer(){
+  const office = OFFICES.find(o=>o.id===activeDrawerOffice);
+  if(!office) return;
+  const visited = isVisited(office.id);
+  const rec = visited ? userData.visited[office.id] : null;
+  let html = `
+    <h3>${office.name}</h3>
+    <div class="d-country">${office.country}</div>
+    <span class="status-chip ${visited?'done':'todo'}">${visited?'✓ Visited':'Not visited yet'}</span>
+  `;
+  if(visited && rec.photo){
+    html += `<img src="${rec.photo}" alt="proof photo" onclick="showLightbox('${rec.photo}')" style="cursor:zoom-in"/>`;
+    html += `<div class="d-hint">Logged on ${new Date(rec.date).toLocaleDateString()}</div>`;
+  } else if(!session){
+    html += `<div class="d-hint">Sign in to check in here with a photo.</div>`;
+    html += `<button class="btn btn-primary" onclick="openAuth()">Join the hunt to check in</button>`;
+  } else {
+    html += `<div class="d-hint">Upload a photo taken at this office to mark it complete.</div>`;
+    html += `<input type="file" accept="image/*" style="display:none" id="fileInput" onchange="handlePhoto('${office.id}', this)"/>`;
+    html += `<button class="btn btn-yellow" onclick="document.getElementById('fileInput').click()">Upload proof photo</button>`;
+  }
+  html += `<div id="othersSection"></div>`;
+  document.getElementById('drawerBody').innerHTML = html;
+
+  // Community section — everyone else who's checked in here
+  if(!sb) return;
+  const officeId = office.id;
+  const checkins = await dbFetchOfficeCheckins(officeId);
+  if(activeDrawerOffice !== officeId) return; // user moved on before fetch returned
+  const others = checkins.filter(c=> !session || c.username !== session.username);
+  const target = document.getElementById('othersSection');
+  if(!target) return;
+  if(others.length === 0){
+    target.innerHTML = `
+      <div class="others-title">Community <b>0</b></div>
+      <div class="d-hint">No one else has checked in here yet — you could be the first!</div>
+    `;
+    return;
+  }
+  target.innerHTML = `
+    <div class="others-title">Others who've been here <b>${others.length}</b></div>
+    <div class="others-grid">
+      ${others.map(c=>`
+        <div class="other-item" onclick="showLightbox('${escapeAttr(c.photo_url)}')" title="@${escapeAttr(c.username)}">
+          ${c.photo_url ? `<img src="${escapeAttr(c.photo_url)}" alt=""/>` : ''}
+          <div class="other-name">@${escapeAttr(c.username)}</div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function escapeAttr(s){
+  return String(s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+/* ============================================================
+   PHOTO UPLOAD
+   ============================================================ */
+function handlePhoto(officeId, inputEl){
+  const file = inputEl.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (e)=>{
+    const img = new Image();
+    img.onload = async ()=>{
+      const maxW = 640;
+      const s = Math.min(1, maxW / img.width);
+      const cvs = document.createElement('canvas');
+      cvs.width = img.width * s; cvs.height = img.height * s;
+      const ctx = cvs.getContext('2d');
+      ctx.drawImage(img, 0, 0, cvs.width, cvs.height);
+
+      cvs.toBlob(async (blob)=>{
+        toast('Uploading…');
+        const url = await dbUploadPhoto(userData.username, officeId, blob);
+        if(!url){ toast('Upload failed — check your Supabase config'); return; }
+        const ok = await dbUpsertCheckin(userData.username, officeId, url);
+        if(ok){
+          if(!userData.visited) userData.visited = {};
+          userData.visited[officeId] = {photo:url, date:Date.now()};
+          toast('Office checked in 🎉');
+          refreshPins();
+          renderSidebar();
+          renderHeader();
+          renderDrawer();
+        } else {
+          toast('Could not save the check-in');
+        }
+      }, 'image/jpeg', 0.7);
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ============================================================
+   AUTH
+   ============================================================ */
+function openAuth(){
+  renderAuthModal();
+  document.getElementById('authOverlay').classList.add('show');
+}
+function closeAuth(){ document.getElementById('authOverlay').classList.remove('show'); }
+document.getElementById('authClose').onclick = closeAuth;
+document.getElementById('authOverlay').addEventListener('click', (e)=>{ if(e.target.id==='authOverlay') closeAuth(); });
+
+function renderAuthModal(){
+  const body = document.getElementById('authModalBody');
+  body.innerHTML = `
+    <h2>Join the hunt</h2>
+    <p class="sub">Pick a nickname — this is how you'll appear on the ranking. No password needed, this is just for fun.</p>
+    <div class="modal-error" id="authErr"></div>
+    <div class="field"><label>Nickname</label><input id="nickInput" autocomplete="username"/></div>
+    <div class="modal-actions"><button class="btn btn-primary" style="width:100%" id="continueBtn">Continue</button></div>
+  `;
+  document.getElementById('continueBtn').onclick = doContinue;
+  document.getElementById('nickInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter') doContinue(); });
+}
+function showAuthErr(msg){
+  const el = document.getElementById('authErr');
+  el.textContent = msg; el.classList.add('show');
+}
+
+async function doContinue(){
+  if(!sb){ showAuthErr('Supabase isn\'t configured yet — see the SUPABASE_URL/KEY at the top of the script.'); return; }
+  const u = document.getElementById('nickInput').value.trim().toLowerCase();
+  if(!/^[a-z0-9_.-]{2,20}$/.test(u)){ showAuthErr('2-20 characters: letters, numbers, _ . -'); return; }
+  const existing = await dbFindPlayer(u);
+  if(!existing){
+    const ok = await dbCreatePlayer(u);
+    if(!ok){ showAuthErr('Could not create that nickname — try again.'); return; }
+  }
+  await enterAsUser(u);
+  closeAuth();
+  toast(existing ? 'Welcome back, '+u+'!' : 'Nickname claimed — welcome, '+u+'!');
+}
+
+async function enterAsUser(username){
+  const visited = await dbFetchCheckins(username);
+  session = {username};
+  userData = {username, visited};
+  localStorage.setItem('officehunt_nick', username);
+  renderHeader(); refreshPins(); renderSidebar();
+}
+
+function logout(){
+  session = null; userData = null;
+  localStorage.removeItem('officehunt_nick');
+  renderHeader(); refreshPins(); renderSidebar(); closeDrawer();
+  toast('Signed out');
+}
+
+function openDeleteModal(){ document.getElementById('deleteOverlay').classList.add('show'); }
+document.getElementById('deleteClose').onclick = ()=>document.getElementById('deleteOverlay').classList.remove('show');
+document.getElementById('deleteCancel').onclick = ()=>document.getElementById('deleteOverlay').classList.remove('show');
+document.getElementById('deleteConfirm').onclick = async ()=>{
+  if(!userData) return;
+  await dbDeletePlayer(userData.username);
+  localStorage.removeItem('officehunt_nick');
+  session = null; userData = null;
+  document.getElementById('deleteOverlay').classList.remove('show');
+  renderHeader(); refreshPins(); renderSidebar(); closeDrawer();
+  toast('Account deleted');
+};
+
+/* ============================================================
+   HEADER
+   ============================================================ */
+function renderHeader(){
+  const el = document.getElementById('headerRight');
+  const total = OFFICES.length;
+  const count = userData ? Object.keys(userData.visited||{}).length : 0;
+  if(session){
+    el.innerHTML = `
+      <div class="stat-pill">🏢 <b>${count}</b>/${total}</div>
+      <div class="user-chip"><div class="avatar">${session.username.slice(0,2).toUpperCase()}</div>${session.username}</div>
+      <button class="btn btn-ghost" id="deleteAcctBtn">Delete account</button>
+      <button class="btn btn-ghost" id="logoutBtn">Log out</button>
+    `;
+    document.getElementById('logoutBtn').onclick = logout;
+    document.getElementById('deleteAcctBtn').onclick = openDeleteModal;
+  } else {
+    el.innerHTML = `
+      <div class="stat-pill">🏢 <b>${total}</b> offices worldwide</div>
+      <button class="btn btn-primary" id="joinBtn">Join the hunt</button>
+    `;
+    document.getElementById('joinBtn').onclick = ()=>openAuth();
+  }
+}
+
+/* ============================================================
+   SIDEBAR — offices tab
+   ============================================================ */
+function renderSidebar(query){
+  const total = OFFICES.length;
+  const count = userData ? Object.keys(userData.visited||{}).length : 0;
+  const pct = total ? Math.round((count/total)*100) : 0;
+
+  document.getElementById('progressWrap').innerHTML = session ? `
+    <div class="progress-label"><span>Your progress</span><span>${count} / ${total}</span></div>
+    <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+  ` : `<div class="empty-note">Sign in to start checking off offices you've visited.</div>`;
+
+  const q = (query||'').toLowerCase();
+  const list = OFFICES
+    .filter(o=> !q || o.name.toLowerCase().includes(q) || o.country.toLowerCase().includes(q))
+    .sort((a,b)=> a.country.localeCompare(b.country));
+
+  document.getElementById('officeList').innerHTML = list.map(o=>{
+    const v = isVisited(o.id);
+    return `
+      <div class="office-row" onclick="flyToOffice('${o.id}')">
+        <div class="office-flag ${v?'visited':''}"></div>
+        <div class="office-row-text"><div class="office-name">${o.name}</div><div class="office-country">${o.country}</div></div>
+      </div>
+    `;
+  }).join('');
+}
+document.getElementById('officeSearch').addEventListener('input', (e)=> renderSidebar(e.target.value));
+
+/* ============================================================
+   LEADERBOARD
+   ============================================================ */
+async function renderLeaderboard(){
+  const el = document.getElementById('leaderboardList');
+  if(!sb){
+    el.innerHTML = `<div class="empty-note">Supabase isn't configured yet — see SUPABASE_URL/KEY at the top of the script.</div>`;
+    return;
+  }
+  el.innerHTML = `<div class="empty-note">Loading ranking…</div>`;
+  const rows = await dbLeaderboardCounts();
+  rows.sort((a,b)=> b.count - a.count);
+  const top = rows.slice(0,25);
+  if(top.length===0){
+    el.innerHTML = `<div class="empty-note">No one has checked in yet — be the first to upload a photo at an office!</div>`;
+    return;
+  }
+  el.innerHTML = top.map((r,i)=>{
+    const rc = i===0?'r1':i===1?'r2':i===2?'r3':'';
+    const isMe = session && r.username === session.username;
+    return `
+      <div class="lb-row ${isMe?'me':''}" onclick="openProfile('${escapeAttr(r.username)}')">
+        <div class="lb-rank ${rc}">${i+1}</div>
+        <div class="lb-name">${r.username}${isMe?' (you)':''}</div>
+        <div class="lb-count">${r.count}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+/* ============================================================
+   USER PROFILE MODAL — click a leaderboard row to see their collection
+   ============================================================ */
+async function openProfile(username){
+  if(!sb) return;
+  const overlay = document.getElementById('profileOverlay');
+  const body = document.getElementById('profileBody');
+  const isMe = session && username === session.username;
+  body.innerHTML = `
+    <div class="profile-head">
+      <div class="avatar">${username.slice(0,2).toUpperCase()}</div>
+      <div>
+        <h2>@${escapeAttr(username)}${isMe?' (you)':''}</h2>
+        <p>Loading collection…</p>
+      </div>
+    </div>
+    <div class="profile-body"><div class="profile-empty">Loading…</div></div>
+  `;
+  overlay.classList.add('show');
+
+  const visits = await dbFetchCheckins(username);
+  const officeIds = Object.keys(visits);
+  const items = officeIds
+    .map(id => {
+      const o = OFFICES.find(x=>x.id===id);
+      if(!o) return null;
+      return {office:o, photo:visits[id].photo, date:visits[id].date};
+    })
+    .filter(Boolean)
+    .sort((a,b)=> b.date - a.date);
+
+  body.innerHTML = `
+    <div class="profile-head">
+      <div class="avatar">${username.slice(0,2).toUpperCase()}</div>
+      <div>
+        <h2>@${escapeAttr(username)}${isMe?' (you)':''}</h2>
+        <p>${items.length} office${items.length===1?'':'s'} visited</p>
+      </div>
+    </div>
+    <div class="profile-body">
+      ${items.length === 0 ? `<div class="profile-empty">No check-ins yet.</div>` : `
+        <div class="profile-grid">
+          ${items.map(it=>`
+            <div class="profile-card">
+              ${it.photo ? `<img src="${escapeAttr(it.photo)}" alt="" onclick="showLightbox('${escapeAttr(it.photo)}')" style="cursor:zoom-in"/>` : ''}
+              <div class="pc-meta">
+                <div class="pc-city">${escapeAttr(it.office.name)}</div>
+                <div class="pc-country">${escapeAttr(it.office.country)}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `}
+    </div>
+  `;
+}
+
+document.getElementById('profileClose').onclick = ()=> document.getElementById('profileOverlay').classList.remove('show');
+document.getElementById('profileOverlay').addEventListener('click', (e)=>{
+  if(e.target.id === 'profileOverlay') document.getElementById('profileOverlay').classList.remove('show');
+});
+
+/* ============================================================
+   LIGHTBOX — click any photo to zoom
+   ============================================================ */
+function showLightbox(src){
+  const lb = document.getElementById('lightbox');
+  document.getElementById('lightboxImg').src = src;
+  lb.classList.add('show');
+}
+document.getElementById('lightbox').onclick = ()=> document.getElementById('lightbox').classList.remove('show');
+document.addEventListener('keydown', (e)=>{
+  if(e.key === 'Escape'){
+    document.getElementById('lightbox').classList.remove('show');
+    document.getElementById('profileOverlay').classList.remove('show');
+  }
+});
+
+/* ============================================================
+   TABS
+   ============================================================ */
+document.querySelectorAll('.tab').forEach(tab=>{
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-'+tab.dataset.tab).classList.add('active');
+    if(tab.dataset.tab === 'leaderboard') renderLeaderboard();
+  });
+});
+
+/* ============================================================
+   MOBILE MENU
+   ============================================================ */
+document.getElementById('menuToggle').onclick = ()=>{
+  document.getElementById('sidebar').classList.toggle('open');
+};
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+async function boot(){
+  try { initGlobe(); } catch(e){ console.error('Globe failed to init:', e); }
+  try {
+    if(!sb){
+      toast('Add your Supabase URL + anon key at the top of the script');
+    } else {
+      const saved = localStorage.getItem('officehunt_nick');
+      if(saved){
+        const existing = await dbFindPlayer(saved);
+        if(existing) await enterAsUser(saved);
+        else localStorage.removeItem('officehunt_nick');
+      }
+    }
+  } catch(e){ console.error('Session restore failed:', e); }
+  try { renderHeader(); } catch(e){ console.error(e); }
+  try { refreshPins(); } catch(e){ console.error(e); }
+  try { renderSidebar(); } catch(e){ console.error(e); }
+}
+boot();
+</script>
+</body>
+</html>
